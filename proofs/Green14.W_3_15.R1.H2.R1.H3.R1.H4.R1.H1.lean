@@ -341,12 +341,17 @@ private def action (s : State) : Action :=
     if units != 0 then rawAction s (some (readRow units)) 0 false
     else rawAction s none (branchSite s vals (leastFlags vals)) true
 
+-- uses note #802221
 private theorem action_sound (s : State) (c : Nat → Bool)
     (hc : Compatible s c) (hb : NoBlueRuns c) : (action s).Sound c := by
-  unfold action
-  split
-  · exact raw_sound _ _ _ _ _ hc hb
-  · split <;> exact raw_sound _ _ _ _ _ hc hb
+  by_cases hz : (flags (activeMask s) 0 != 0) = true
+  · simpa only [action, if_pos hz] using
+      raw_sound s (some (readRow (flags (activeMask s) 0))) 0 false c hc hb
+  · by_cases hu : (flags (activeMask s) 1 != 0) = true
+    · simpa only [action, if_neg hz, if_pos hu] using
+        raw_sound s (some (readRow (flags (activeMask s) 1))) 0 false c hc hb
+    · simpa only [action, if_neg hz, if_neg hu] using
+        raw_sound s none (branchSite s (activeMask s) (leastFlags (activeMask s))) true c hc hb
 
 private def closes : Nat → State → Bool
   | 0, _ => false
@@ -438,7 +443,7 @@ private theorem mergeSlices (n : Nat) (s : State) (k i : Nat) (hi : i < 2^k)
             simpa only [sliced, ha, parity, if_neg even, half] using r
           simpa only [sliced, ha, if_neg even] using ih (erase s p) k (i/2) bound yl yr
 
-private def Prefix (k i : Nat) : Prop := sliced 64 initial k i = true
+private abbrev Prefix (k i : Nat) : Prop := sliced 64 initial k i = true
 
 private theorem rejoin (k i : Nat) (hi : i < 2^k) (l : Prefix (k+1) i)
     (r : Prefix (k+1) (i+2^k)) : Prefix k i := mergeSlices 64 initial k i hi l r
