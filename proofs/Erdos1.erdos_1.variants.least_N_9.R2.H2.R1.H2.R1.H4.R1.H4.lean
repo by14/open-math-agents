@@ -1615,7 +1615,9 @@ def window321 (F off : Nat) : Nat :=
 
 theorem window_bit (F off i : Nat) (hi : i < 321) :
     (window321 F off).testBit i = F.testBit (off+i) := by
-  simp [window321,Nat.testBit_and,Nat.testBit_two_pow_sub_one,Nat.testBit_shiftRight,hi]
+  change ((F >>> off) &&& (2^321-1)).testBit i = F.testBit (off+i)
+  rw [Nat.testBit_and,Nat.testBit_shiftRight,Nat.testBit_two_pow_sub_one]
+  simp [hi]
 
 /-- Byte indexed by a one-bit mask modulo 163. The bounded inverse is witnessed
 below for every exponent occurring in the descending search. -/
@@ -1636,6 +1638,12 @@ def pairs (pos neg l q : Nat) : Nat :=
   let a := index160 q
   Nat.land (Nat.land (Nat.land (Nat.sub q l) pos) (Nat.shiftRight pos a))
     (Nat.shiftRight neg (Nat.sub 160 a))
+
+private theorem pairs_pow (u v l a : ℕ) (ha : a ≤ 160) :
+    pairs u v l (2^a) = (((2^a-l) &&& u) &&& (u >>> a)) &&& (v >>> (160-a)) := by
+  change ((((2^a-l) &&& u) &&& (u >>> index160 (2^a))) &&&
+    (v >>> (160-index160 (2^a)))) = _
+  rw [index160_pow ha]
 
 noncomputable def anyBit (bits : Nat) (k : Bool) : Bool :=
   Nat.rec (motive := fun _ => Bool) k (fun _ _ => true) bits
@@ -1674,8 +1682,8 @@ theorem tail2_complete {A : Finset ℕ} (c : Ctx A 160 bounds) : Complete A 2 ta
   change ((F >>> 1450) &&& (2^a-2^1)).testBit y = true at yrange
   rw [Nat.testBit_and,Bool.and_eq_true] at yrange
   have good : (pairs (window321 F 1450) (window321 F 1290) 2 (2^a)).testBit y = true := by
-    unfold pairs
-    simp only [index160_pow ha160,Nat.testBit_and,Nat.testBit_shiftRight,Bool.and_eq_true]
+    rw [pairs_pow _ _ _ a ha160]
+    simp only [Nat.testBit_and,Nat.testBit_shiftRight,Bool.and_eq_true]
     refine ⟨⟨⟨yrange.2,?_⟩,?_⟩,?_⟩
     · rw [window_bit _ _ _ (by omega)]
       exact hy.1.1
@@ -1696,7 +1704,11 @@ theorem child_word (F off a : ℕ) (ha : a ≤ 160) :
     reducedChild (F >>> off) a = fcommon F (2^a) >>> (off+160) := by
   apply Nat.eq_of_testBit_eq
   intro i
-  simp only [reducedChild,Nat.testBit_and,Nat.testBit_shiftRight,fcommon_bit]
+  let G := F >>> off
+  change (((G >>> 160) &&& (G >>> (160-a))) &&& (G >>> (160+a))).testBit i =
+    (fcommon F (2^a) >>> (off+160)).testBit i
+  dsimp only [G]
+  simp only [Nat.testBit_and,Nat.testBit_shiftRight,fcommon_bit]
   have ha' : a ≤ off+160+i := by omega
   simp only [ha',decide_true,Bool.true_and]
   rw [show off+(160+i) = off+160+i by omega,
@@ -1734,7 +1746,8 @@ theorem reduced_complete {A : Finset ℕ} (c : Ctx A 160 bounds)
   · intro rest
     simp only [index160_pow ha,child_word F off a ha]
     exact hc a _ hs rest
-  · rw [shifted_twice,hcenter]
+  · change (((F >>> off) >>> center) &&& (2^hi-2^bounds (j+1))).testBit a = true
+    rw [shifted_twice,hcenter]
     exact hb
 
 noncomputable def reduced2 (p G : Nat) (k : Bool) : Bool :=
@@ -1751,8 +1764,9 @@ theorem reduced2_complete {A : Finset ℕ} (c : Ctx A 160 bounds) :
     CComplete A 2 1130 reduced2 := by
   intro hi F st k
   have h := tail2_complete c hi F st k
-  simpa only [reduced2, tail2, window321, fopts, shifted_twice,
-    show 1130+320=1450 by decide, show 1130+160=1290 by decide] using h
+  have h320 : Nat.shiftRight (F >>> 1130) 320 = Nat.shiftRight F 1450 := shifted_twice F 1130 320
+  have h160 : Nat.shiftRight (F >>> 1130) 160 = Nat.shiftRight F 1290 := shifted_twice F 1130 160
+  simpa only [reduced2,tail2,window321,fopts,h320,h160] using h
 
 
 /- For three outstanding elements a>b>d>0 the three gaps d, b-d, a-b
@@ -1795,8 +1809,8 @@ theorem two_bits {F a y lo : Nat} (ha : a ≤ 160) (hlo : lo ≤ y) (hy : y < a)
   have hr := fopts_bit (F := F) hlo hy hf.1.1
   change ((F >>> 1450) &&& (2^a-2^lo)).testBit y = true at hr
   rw [Nat.testBit_and,Bool.and_eq_true] at hr
-  unfold pairs
-  simp only [index160_pow ha,Nat.testBit_and,Nat.testBit_shiftRight,Bool.and_eq_true]
+  rw [pairs_pow _ _ _ a ha]
+  simp only [Nat.testBit_and,Nat.testBit_shiftRight,Bool.and_eq_true]
   refine ⟨⟨⟨hr.2,?_⟩,?_⟩,?_⟩
   · rw [window_bit _ _ _ (by omega)]
     exact hf.1.1
