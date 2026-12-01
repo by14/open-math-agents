@@ -18,6 +18,8 @@ the flat Bessel potential and allows an epsilon-dependent embedding constant.
 
 namespace OMA.S_mo_189314
 
+open scoped ContDiff
+
 /-- The action of χ(1 − d²/dx²)χ on a real test function. -/
 def localized (χ u : ℝ → ℝ) (x : ℝ) : ℝ :=
   χ x * (χ x * u x - deriv (deriv (fun y => χ y * u y)) x)
